@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Priscify — Healthcare Appointment, Live Queue & Prescription Platform
 
-## Getting Started
+Production-style multi-clinic appointment booking, horizontal real-time queue fan-out, and asynchronous prescription PDF delivery system.
 
-First, run the development server:
+## Architecture
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **`apps/web`** — Next.js 16 frontend (`/`, `/forgot-password`, `/reset-password`, `/super-admin`, `/admin`, `/reception`, `/doctor`, `/queue/[token]`)
+- **`apps/api`** — Express.js + TypeScript Core Clinic API (`bcrypt`, HttpOnly rotating cookies, RBAC+ABAC, `SELECT ... FOR UPDATE` slot capacity locking, optimistic locking, `Idempotency-Key`, Transactional Outbox, OpenAPI docs at `/api/v1/docs`)
+- **`apps/realtime`** — Socket.IO + `@socket.io/redis-adapter` (deployed as `realtime-1` & `realtime-2` behind NGINX `ip_hash` for horizontal fan-out)
+- **`apps/worker`** — BullMQ workers (`appointment-reminders`, `prescription-pdf` via PDFKit + private ImageKit + SMTP, `auth-emails`) & `FOR UPDATE SKIP LOCKED` Outbox Relay
+- **`packages/shared`** — Zod contracts, RBAC matrix, queue transitions, JWT/HMAC tokens, Pino logger, Redis Lua sliding-window rate limiter, ImageKit helper
+- **`packages/db`** — PostgreSQL 16 + Prisma ORM schema, migrations (`CHECK` constraints & partial indexes), and dev seed
+- **`infra/`** — NGINX gateway (`infra/nginx/nginx.conf`), PgBouncer (`transaction` pooling), Redis 7 (`appendonly yes --maxmemory-policy noeviction`), and Docker Compose (`infra/docker-compose.yml`)
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Quick Start (Docker Desktop)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Configure `.env` (already created from `.env.example`) with:
+   - `SUPER_ADMIN_EMAIL`
+   - `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_URL_ENDPOINT`
+   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`
+2. **Development mode (instant hot reload via `next dev` & `tsx watch` without rebuilding images):**
+   ```bash
+   npm run dev:docker
+   ```
+   Or **Production-build mode**:
+   ```bash
+   docker compose --env-file .env -f infra/docker-compose.yml up -d --build
+   ```
+3. Run PostgreSQL migrations (and optional sample clinic seed):
+   ```bash
+   docker compose --env-file .env -f infra/docker-compose.yml exec api npm --prefix /app run db:migrate
+   docker compose --env-file .env -f infra/docker-compose.yml exec api npm --prefix /app run db:seed
+   ```
+4. Open `http://localhost`:
+   - Click **Forgot password?** and enter your `.env` `SUPER_ADMIN_EMAIL` to receive the activation link and sign into `/super-admin`.
+   - In `dev:docker` mode, Mailpit captures all outgoing test emails at `http://localhost:8025`.
+   - OpenAPI Swagger UI is available at `http://localhost/api/v1/docs`.

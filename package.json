@@ -1,26 +1,22 @@
 {
-  "name": "priscify",
-  "version": "0.1.0",
+  "name": "priscify-monorepo",
+  "version": "1.0.0",
   "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
-  },
-  "dependencies": {
-    "next": "16.3.4",
-    "react": "19.2.8",
-    "react-dom": "19.2.8"
-  },
-  "devDependencies": {
-    "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^9",
-    "eslint-config-next": "16.3.4",
-    "tailwindcss": "^4",
-    "typescript": "^5"
+    "dev:docker": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d --build",
+    "dev:docker:down": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml down",
+    "dev:docker:logs": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml logs -f",
+    "build:packages": "npm --workspace=packages/shared run build && npm --workspace=packages/db run build",
+    "build": "npm run build:packages && npm --workspace=apps/api run build && npm --workspace=apps/realtime run build && npm --workspace=apps/worker run build && npm --workspace=apps/web run build",
+    "lint": "npm --workspace=apps/web run lint",
+    "typecheck": "npm run build:packages && npm --workspace=apps/api run typecheck && npm --workspace=apps/realtime run typecheck && npm --workspace=apps/worker run typecheck && npm --workspace=apps/web run typecheck",
+    "test": "npm run build:packages && npm --workspace=packages/shared run test && npm --workspace=apps/api run test",
+    "db:generate": "npm --workspace=packages/db run generate",
+    "db:migrate": "npm --workspace=packages/db run migrate:deploy",
+    "db:seed": "npm --workspace=packages/db run seed"
   }
 }

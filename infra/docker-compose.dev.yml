@@ -1,0 +1,200 @@
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+
+  shared-watch:
+    image: priscify-dev:latest
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.dev
+    restart: unless-stopped
+    working_dir: /app/packages/shared
+    command: ["npx", "tsc", "--watch", "--preserveWatchOutput"]
+    environment:
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ../packages/shared/src:/app/packages/shared/src:ro
+      - shared_dist:/app/packages/shared/dist
+
+  api:
+    image: priscify-dev:latest
+    build: !reset null
+    pull_policy: never
+    working_dir: /app/apps/api
+    command:
+      [
+        "npx",
+        "tsx",
+        "watch",
+        "--clear-screen=false",
+        "--include",
+        "../../packages/shared/dist/**/*.js",
+        "src/server.ts",
+      ]
+    environment:
+      NODE_ENV: development
+      API_PORT: "4000"
+      INSTANCE_ID: api-1
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "300"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_started
+      redis:
+        condition: service_healthy
+      shared-watch:
+        condition: service_started
+      mailpit:
+        condition: service_started
+    volumes:
+      - ../apps/api/src:/app/apps/api/src
+      - ../packages/shared/src:/app/packages/shared/src:ro
+      - shared_dist:/app/packages/shared/dist:ro
+      - ../packages/db/prisma:/app/packages/db/prisma
+      - ../packages/db/src:/app/packages/db/src
+
+  realtime-1:
+    image: priscify-dev:latest
+    build: !reset null
+    pull_policy: never
+    working_dir: /app/apps/realtime
+    command:
+      [
+        "npx",
+        "tsx",
+        "watch",
+        "--clear-screen=false",
+        "--include",
+        "../../packages/shared/dist/**/*.js",
+        "src/index.ts",
+      ]
+    environment:
+      NODE_ENV: development
+      REALTIME_PORT: "4001"
+      INSTANCE_ID: realtime-1
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "300"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      shared-watch:
+        condition: service_started
+      mailpit:
+        condition: service_started
+    volumes:
+      - ../apps/realtime/src:/app/apps/realtime/src
+      - ../packages/shared/src:/app/packages/shared/src:ro
+      - shared_dist:/app/packages/shared/dist:ro
+
+  realtime-2:
+    image: priscify-dev:latest
+    build: !reset null
+    pull_policy: never
+    working_dir: /app/apps/realtime
+    command:
+      [
+        "npx",
+        "tsx",
+        "watch",
+        "--clear-screen=false",
+        "--include",
+        "../../packages/shared/dist/**/*.js",
+        "src/index.ts",
+      ]
+    environment:
+      NODE_ENV: development
+      REALTIME_PORT: "4001"
+      INSTANCE_ID: realtime-2
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "300"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      shared-watch:
+        condition: service_started
+      mailpit:
+        condition: service_started
+    volumes:
+      - ../apps/realtime/src:/app/apps/realtime/src
+      - ../packages/shared/src:/app/packages/shared/src:ro
+      - shared_dist:/app/packages/shared/dist:ro
+
+  worker:
+    image: priscify-dev:latest
+    build: !reset null
+    pull_policy: never
+    working_dir: /app/apps/worker
+    command:
+      [
+        "npx",
+        "tsx",
+        "watch",
+        "--clear-screen=false",
+        "--include",
+        "../../packages/shared/dist/**/*.js",
+        "src/index.ts",
+      ]
+    environment:
+      NODE_ENV: development
+      WORKER_PORT: "4002"
+      INSTANCE_ID: worker-1
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "300"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_started
+      redis:
+        condition: service_healthy
+      shared-watch:
+        condition: service_started
+      mailpit:
+        condition: service_started
+    volumes:
+      - ../apps/worker/src:/app/apps/worker/src
+      - ../packages/shared/src:/app/packages/shared/src:ro
+      - shared_dist:/app/packages/shared/dist:ro
+      - ../packages/db/prisma:/app/packages/db/prisma:ro
+
+  web:
+    image: priscify-dev:latest
+    build: !reset null
+    pull_policy: never
+    working_dir: /app/apps/web
+    command: ["npx", "next", "dev", "--webpack", "-H", "0.0.0.0", "-p", "3000"]
+    environment:
+      NODE_ENV: development
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      WATCHPACK_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+    depends_on:
+      - api
+      - shared-watch
+    volumes:
+      - ../apps/web/src:/app/apps/web/src
+      - ../apps/web/public:/app/apps/web/public
+      - ../apps/web/next.config.ts:/app/apps/web/next.config.ts
+      - ../apps/web/postcss.config.mjs:/app/apps/web/postcss.config.mjs
+      - ../packages/shared/src:/app/packages/shared/src:ro
+      - shared_dist:/app/packages/shared/dist:ro
+      - web_next_cache:/app/apps/web/.next
+
+volumes:
+  shared_dist:
+  web_next_cache:
